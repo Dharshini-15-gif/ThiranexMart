@@ -1,0 +1,20 @@
+import React from "react";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import api from "../api";
+import { useCart } from "../context/CartContext";
+import { useAuth } from "../context/AuthContext";
+import ProductCard from "../components/ProductCard";
+
+export default function ProductDetails() {
+  const { id } = useParams(); const navigate = useNavigate(); const { addToCart } = useCart(); const { user } = useAuth();
+  const [product, setProduct] = useState(null); const [related, setRelated] = useState([]); const [rating, setRating] = useState(5); const [comment, setComment] = useState(""); const [reviewMsg, setReviewMsg] = useState("");
+  useEffect(() => { Promise.all([api.get(`/products/${id}`)]).then(async ([r]) => { setProduct(r.data); const x=await api.get(`/products?category=${encodeURIComponent(r.data.category)}&sort=rating`); setRelated(x.data.filter(p=>p._id!==id).slice(0,4)); }).catch(()=>navigate("/shop")); }, [id]);
+  const submitReview = async e => { e.preventDefault(); setReviewMsg(""); try { const {data}=await api.post(`/reviews/${id}`,{rating:Number(rating),comment}); setProduct(data); setComment(""); setReviewMsg("Thanks! Your verified review was added."); } catch(err){ setReviewMsg(err.response?.data?.message||"Unable to add review"); } };
+  if (!product) return <div className="empty">Loading product...</div>;
+  return <section className="section"><div className="container">
+    <div className="detail-grid"><div className="detail-image-shell"><img className="detail-image" src={product.image} alt={product.name}/><span className="quality-tag">✓ Verified store product</span></div><div className="detail-content"><span className="category">{product.category}</span><h1>{product.name}</h1><p className="rating">★ {(product.rating||0).toFixed(1)} · {product.reviews?.length||0} verified reviews</p><div className="detail-price">₹{product.price.toLocaleString("en-IN")}</div><p className="detail-description">{product.description}</p><ul className="feature-list"><li>✓ Stock checked atomically at checkout</li><li>✓ Secure JWT account & role controls</li><li>✓ Live order tracking after purchase</li><li>✓ Easy return request after delivery</li></ul><button className="btn btn-primary btn-large" disabled={!product.stock} onClick={()=>{addToCart(product);navigate("/cart")}}>{product.stock?"Add to Cart & Continue":"Sold Out"}</button></div></div>
+    <div className="reviews-section"><div className="section-head"><div><span className="eyebrow">TRUSTED REVIEWS</span><h2>Customer feedback</h2></div></div><div className="review-grid"><div>{product.reviews?.length ? product.reviews.map(r=><div className="review-card" key={r._id}><div className="review-top"><b>{r.userName}</b><span>★ {r.rating}</span></div><p>{r.comment}</p>{r.verifiedPurchase&&<small>✓ Verified Purchase</small>}</div>) : <div className="empty small-empty">No reviews yet. Be the first verified buyer to review.</div>}</div><div className="form-card"><h3>Write a review</h3>{user ? <form onSubmit={submitReview}><select value={rating} onChange={e=>setRating(e.target.value)}><option value="5">★★★★★ Excellent</option><option value="4">★★★★☆ Good</option><option value="3">★★★☆☆ Average</option><option value="2">★★☆☆☆ Poor</option><option value="1">★☆☆☆☆ Bad</option></select><textarea required maxLength="500" value={comment} onChange={e=>setComment(e.target.value)} placeholder="Tell other shoppers about your experience..."/><button className="btn btn-primary">Submit verified review</button>{reviewMsg&&<div className={reviewMsg.includes("verified")?"success":"error"}>{reviewMsg}</div>}</form> : <p className="muted">Please <Link to="/login">login</Link> and purchase this product before reviewing it.</p>}</div></div></div>
+    {related.length>0&&<div className="section-mini"><span className="eyebrow">YOU MAY ALSO LIKE</span><h2>More from {product.category}</h2><div className="product-grid">{related.map(p=><ProductCard key={p._id} product={p}/>)}</div></div>}
+  </div></section>;
+}
